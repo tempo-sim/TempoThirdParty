@@ -53,10 +53,8 @@ if [ -z ${UNREAL_ENGINE_PATH+x} ]; then
   exit 1
 fi
 
-if [ ! -d "$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/lib/python3.11" ]; then
-  echo "Unreal's python3 is missing or unexpected version (expected 3.11)";
-  exit 1
-fi
+source "$SCRIPT_DIR/engine_python.sh"
+engine_python Linux || exit 1
 
 UE_THIRD_PARTY_PATH="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty"
 if [ ! -d "${UE_THIRD_PARTY_PATH}" ]; then
@@ -197,33 +195,29 @@ cmake \
  -DBUILD_opencv_apps=OFF \
  -DINSTALL_PYTHON_EXAMPLES=OFF \
  -DINSTALL_C_EXAMPLES=OFF \
- -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/bin/python3" \
+ -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/bin/python3" \
  -DBUILD_opencv_python2=OFF \
- -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/bin/python3" \
- -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include" \
- -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/lib" \
+ -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/bin/python3" \
+ -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include" \
+ -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/lib" \
  -DCMAKE_TOOLCHAIN_FILE="$ROOT_DIR/Toolchains/linux.toolchain.cmake" \
  "$ROOT_DIR/Source/rclcpp/opencv"
 cmake --build . -t install -j "$NUM_JOBS"
 
 echo -e "Creating Python virtual environment for colcon build.\n"
 cd "$UNREAL_ENGINE_PATH"
-./Engine/Binaries/ThirdParty/Python3/Linux/bin/python3 -m venv "$ROOT_DIR/Builds/rclcpp/venv"
+"./$UE_PYTHON_BIN/bin/python3" -m venv "$ROOT_DIR/Builds/rclcpp/venv"
 source "$ROOT_DIR/Builds/rclcpp/venv/bin/activate"
 pip install colcon-common-extensions
 pip install empy==3.3.4
 pip install lark==1.1.1
-# numpy 2.x is an ABI break for rosidl_generator_py's extension modules and for
-# cv_bridge, both of which are compiled against whatever numpy is present here.
-pip install "numpy<2"
+# rosidl_generator_py's extension modules and cv_bridge are compiled against whatever numpy is present
+# here, and numpy 2.x is an ABI break from 1.x. Python 3.13 has no numpy 1.x wheels.
+pip install "numpy<2; python_version < '3.13'" "numpy>=2.1,<3; python_version >= '3.13'"
 # New in Jazzy: ament_cmake_vendor_package's ament_vendor() shells out to "vcs" to fetch the
 # sources it vendors (foonathan_memory, yaml-cpp, pybind11, orocos_kdl, mimick, ...). Humble used
 # ExternalProject's own GIT_REPOSITORY and needed no such tool.
 pip install vcstool
-# 'pip install netifaces' builds from source, but Unreal's python config has a bunch of hard-coded
-# paths to some engineer's machine, which makes that difficult. So we use this pre-compiled one for
-# Python3.11 instead.
-pip install "$ROOT_DIR/Source/rclcpp/netifaces/netifaces-0.11.0-cp311-cp311-linux_x86_64.whl"
 
 echo "Building rclcpp..."
 mkdir -p "$ROOT_DIR/Builds/rclcpp/Linux"
@@ -238,7 +232,7 @@ mkdir -p "$ROOT_DIR/Outputs/rclcpp/Includes"
 # --event-handlers console_direct+ \
 # CMake has three Python find modules with separate variable namespaces: FindPython3 (Python3_*),
 # the deprecated FindPythonLibs/FindPythonInterp (PYTHON_*) and FindPython (Python_*). Pin all three
-# to Unreal's Python 3.11. PyKDL, reached through python_orocos_kdl_vendor's FetchContent, uses
+# to Unreal's Python. PyKDL, reached through python_orocos_kdl_vendor's FetchContent, uses
 # plain find_package(Python) and otherwise picks up the host's /usr/include/python3.x.
 #
 # tf2_bullet is skipped because nothing here provides Bullet. Under Humble it could only have found
@@ -300,21 +294,21 @@ colcon build --packages-skip-by-dep python_qt_binding tf2_bullet \
  " -DCMAKE_POLICY_DEFAULT_CMP0148=OLD" \
  " -DCMAKE_POLICY_DEFAULT_CMP0074=OLD" \
  " -DCMAKE_POLICY_DEFAULT_CMP0144=NEW" \
- " -DCMAKE_INSTALL_RPATH='\$ORIGIN:\$ORIGIN/../../../../../../../../Engine/Binaries/ThirdParty/Python3/Linux/lib:\$ORIGIN/../../../../../../../../../Engine/Binaries/ThirdParty/Python3/Linux/lib'" \
+ " -DCMAKE_INSTALL_RPATH='\$ORIGIN:\$ORIGIN/../../../../../../../../$UE_PYTHON_BIN/lib:\$ORIGIN/../../../../../../../../../$UE_PYTHON_BIN/lib'" \
  " -DTRACETOOLS_DISABLED=ON" \
  " -DLTTNGPY_DISABLED=ON" \
  " -DBoost_NO_BOOST_CMAKE=ON" \
  " -DFORCE_BUILD_VENDOR_PKG=ON" \
  " -DPython3_EXECUTABLE='$ROOT_DIR/Builds/rclcpp/venv/bin/python3'" \
- " -DPython3_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/lib/libpython3.11.so'" \
- " -DPython3_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include'" \
+ " -DPython3_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/lib/libpython$UE_PYTHON_VERSION.so'" \
+ " -DPython3_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " -DPython_EXECUTABLE='$ROOT_DIR/Builds/rclcpp/venv/bin/python3'" \
- " -DPython_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/lib/libpython3.11.so'" \
- " -DPython_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include'" \
- " -DPYTHON_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Linux/lib/libpython3.11.so'" \
- " -DPYTHON_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include'" \
- " -DCMAKE_CXX_FLAGS=-isystem '$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include' -stdlib=libc++ -fuse-ld=lld" \
- " -DCMAKE_C_FLAGS=-isystem '$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Linux/include'" \
+ " -DPython_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/lib/libpython$UE_PYTHON_VERSION.so'" \
+ " -DPython_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
+ " -DPYTHON_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/lib/libpython$UE_PYTHON_VERSION.so'" \
+ " -DPYTHON_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
+ " -DCMAKE_CXX_FLAGS=-isystem '$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include' -stdlib=libc++ -fuse-ld=lld" \
+ " -DCMAKE_C_FLAGS=-isystem '$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " --no-warn-unused-cli"
 
 DEST="$ROOT_DIR/Outputs/rclcpp"

@@ -1,10 +1,13 @@
 import os ;
 
 local UNREAL_ENGINE_PATH = [ os.environ UNREAL_ENGINE_PATH ] ;
+local UE_PYTHON_VERSION = [ os.environ UE_PYTHON_VERSION ] ;
+local UE_PYTHON_BIN = [ os.environ UE_PYTHON_BIN ] ;
+local UE_PYTHON_SDK = [ os.environ UE_PYTHON_SDK ] ;
 
 using python
-     : 3.11 # version
-     : "\"$(UNREAL_ENGINE_PATH)/Engine/Binaries/ThirdParty/Python3/Mac/bin/python3\"" # cmd-o>
-     : "$(UNREAL_ENGINE_PATH)/Engine/Source/ThirdParty/Python3/Mac/include" # includes
-     : "$(UNREAL_ENGINE_PATH)/Engine/Binaries/ThirdParty/Python3/Mac/lib" # libraries
+     : $(UE_PYTHON_VERSION) # version
+     : "\"$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_BIN)/bin/python3\"" # cmd-o>
+     : "$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_SDK)/include" # includes
+     : "$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_BIN)/lib" # libraries
      ;

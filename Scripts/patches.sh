@@ -65,6 +65,7 @@ rmw_fastrtps|rmw_fastrtps|-f|P|
 vision_opencv|vision_opencv|-f|P|
 vorbis|vorbis|-f|B|
 yaml_cpp_vendor|yaml_cpp_vendor|-f|E|
+pybind11_vendor|pybind11_vendor|-f|E|
 opencv|opencv|-f|B|mac
 EOF
 )
@@ -83,6 +84,9 @@ EOF
 # __APPLE__ branch right below already sets OS_CODE 19), and libpng 1.6.44 dropped the fp.h block
 # for a plain <math.h> include.
 
+# pybind11_vendor.patch moves Jazzy's pybind11 from v2.11.1 to v2.13.6, the first series to support
+# Python 3.13 (UE 5.9's). It supports 3.11 too, so every engine gets the same one.
+
 # Dropped in the Humble -> Jazzy upgrade, recorded here so the reasoning is not lost.
 # If one of these turns out to still be needed, the build will say so; re-add it
 # rather than assuming the note below was wrong.
@@ -98,9 +102,6 @@ EOF
 #                           no longer shells out to python3-config at all.
 #   mimick_vendor           bumped the pinned Mimick sha past the Humble one. Jazzy pins a newer
 #                           commit still, and mimick is test-only infrastructure.
-#   pybind11_vendor         carried a Python 3.11 compatibility patch and an ExternalProject fix.
-#                           Jazzy vendors pybind11 v2.11.1, which supports 3.11 natively, via
-#                           ament_vendor()'s own patches/ directory.
 
 detect_platform() {
   case "$OSTYPE" in
