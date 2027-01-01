@@ -18,3 +18,14 @@ heap, and a string the DLL returned was freed by `FMemory`. Either one crashed t
 (`0xC0000374` / access violation).
 
 The Linux build is a cross-compile from Windows, run after the Windows build.
+
+## rclcpp
+
+`Scripts/build_rclcpp_<platform>.sh` builds ROS 2 Jazzy for TempoROS, with its Python packages, against
+the engine at `UNREAL_ENGINE_PATH`.
+
+The Python modules only load in the Python they were built with, which is the engine's own: 3.11 up to
+UE 5.8, 3.13 in UE 5.9. The C++ libraries link it too, so an archive built with one engine doesn't load
+in another that has a different Python. `Scripts/engine_python.sh` finds the engine's. A release that
+changes rclcpp for every engine needs an archive per Python version, and so a tag for each, because an
+archive's name doesn't include the Python version.

@@ -1,14 +1,17 @@
 import os ;
 
 local UNREAL_ENGINE_PATH = [ os.environ UNREAL_ENGINE_PATH ] ;
+local UE_PYTHON_VERSION = [ os.environ UE_PYTHON_VERSION ] ;
+local UE_PYTHON_BIN = [ os.environ UE_PYTHON_BIN ] ;
+local UE_PYTHON_SDK = [ os.environ UE_PYTHON_SDK ] ;
 
 using python
-     : 3.11 # version
-     : "\"$(UNREAL_ENGINE_PATH)/Engine/Binaries/ThirdParty/Python3/Win64/python.exe\"" # cmd-o>
-     : "$(UNREAL_ENGINE_PATH)/Engine/Source/ThirdParty/Python3/Win64/include" # includes
+     : $(UE_PYTHON_VERSION) # version
+     : "\"$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_BIN)/python.exe\"" # cmd-o>
+     : "$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_SDK)/include" # includes
      # The import library lives under Engine/Source, not Engine/Binaries -- Binaries only has
-     # python.exe and python311.dll. Pointing b2 at Binaries makes it link with a bare
-     # "python311.lib" that it never finds: LNK1181: cannot open input file 'python311.lib'.
+     # python.exe and the DLL. Pointing b2 at Binaries makes it link with a bare
+     # "python3XY.lib" that it never finds: LNK1181: cannot open input file.
      # This is the same path the colcon build passes as -DPython3_LIBRARY.
-     : "$(UNREAL_ENGINE_PATH)/Engine/Source/ThirdParty/Python3/Win64/libs" # libraries
+     : "$(UNREAL_ENGINE_PATH)/$(UE_PYTHON_SDK)/libs" # libraries
      ;

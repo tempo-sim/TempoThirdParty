@@ -53,10 +53,8 @@ if [ -z ${UNREAL_ENGINE_PATH+x} ]; then
   exit 1
 fi
 
-if [ ! -f "$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Win64/python311.dll" ]; then
-  echo "Unreal's python3 is missing or unexpected version (expected 3.11)";
-  exit 1
-fi
+source "$SCRIPT_DIR/engine_python.sh"
+engine_python Win64 || exit 1
 
 UE_THIRD_PARTY_PATH="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty"
 if [ ! -d "${UE_THIRD_PARTY_PATH}" ]; then
@@ -189,11 +187,11 @@ cmake -G "Visual Studio 17 2022" \
  -DINSTALL_PYTHON_EXAMPLES=OFF \
  -DINSTALL_C_EXAMPLES=OFF \
  -DCMAKE_CXX_FLAGS="-D OPENCV_DISABLE_EIGEN_TENSOR_SUPPORT=1" \
- -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Win64/python.exe" \
+ -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/python.exe" \
  -DBUILD_opencv_python2=OFF \
- -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Win64/python.exe" \
- -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/include" \
- -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Win64" \
+ -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/python.exe" \
+ -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include" \
+ -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN" \
  "$ROOT_DIR/Source/rclcpp/opencv"
 cmake --build . -t install --config Release -j "$NUM_JOBS"
 
@@ -275,7 +273,7 @@ EOF
 if [ ! -f "$BUILD_DIR/venv/Scripts/activate" ]; then
   echo -e "Creating Python virtual environment for colcon build.\n"
   cd "$UNREAL_ENGINE_PATH"
-  ./Engine/Binaries/ThirdParty/Python3/Win64/python.exe -m venv "$BUILD_DIR/venv"
+  "./$UE_PYTHON_BIN/python.exe" -m venv "$BUILD_DIR/venv"
 fi
 source "$BUILD_DIR/venv/Scripts/activate"
 
@@ -285,17 +283,13 @@ source "$BUILD_DIR/venv/Scripts/activate"
 pip install colcon-common-extensions
 pip install empy==3.3.4
 pip install lark==1.1.1
-## numpy 2.x is an ABI break for rosidl_generator_py's extension modules and for
-## cv_bridge, both of which are compiled against whatever numpy is present here.
-pip install "numpy<2"
+## rosidl_generator_py's extension modules and cv_bridge are compiled against whatever numpy is present
+## here, and numpy 2.x is an ABI break from 1.x. Python 3.13 has no numpy 1.x wheels.
+pip install "numpy<2; python_version < '3.13'" "numpy>=2.1,<3; python_version >= '3.13'"
 ## New in Jazzy: ament_cmake_vendor_package's ament_vendor() shells out to "vcs" to fetch the
 ## sources it vendors (foonathan_memory, yaml-cpp, pybind11, orocos_kdl, mimick, ...). Humble used
 ## ExternalProject's own GIT_REPOSITORY and needed no such tool.
 pip install vcstool
-## 'pip install netifaces' builds from source, but Unreal's python config has a bunch of hard-coded
-## paths to some engineer's machine, which makes that difficult. So we use this pre-compiled one for
-## Python3.11 instead.
-pip install "$ROOT_DIR/Source/rclcpp/netifaces/netifaces-0.11.0-cp311-cp311-win_amd64.whl"
 
 echo "Building rclcpp..."
 mkdir -p "$BUILD_DIR/Windows"
@@ -484,14 +478,14 @@ colcon build --packages-skip-by-dep python_qt_binding --packages-skip Boost Open
  " -DCMAKE_POLICY_DEFAULT_CMP0144=NEW" \
  " -DTRACETOOLS_DISABLED=ON" \
  " -DFORCE_BUILD_VENDOR_PKG=ON" \
- " -DPython3_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/libs/python311.lib'" \
- " -DPython3_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/include'" \
+ " -DPython3_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/libs/python$UE_PYTHON_TAG.lib'" \
+ " -DPython3_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " -DPYTHON_EXECUTABLE='$NATIVE_PYTHON_PATH'" \
- " -DPYTHON_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/libs/python311.lib'" \
- " -DPYTHON_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/include'" \
+ " -DPYTHON_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/libs/python$UE_PYTHON_TAG.lib'" \
+ " -DPYTHON_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " -DPython_EXECUTABLE='$NATIVE_PYTHON_PATH'" \
- " -DPython_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/libs/python311.lib'" \
- " -DPython_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Win64/include'" \
+ " -DPython_LIBRARY='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/libs/python$UE_PYTHON_TAG.lib'" \
+ " -DPython_INCLUDE_DIR='$NATIVE_UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " --no-warn-unused-cli"
 
 DEST="$ROOT_DIR/Outputs/rclcpp"
@@ -503,7 +497,7 @@ DEST="$ROOT_DIR/Outputs/rclcpp"
 # library in install/lib (ARCHIVE), so those are covered by the bin/* copy below -- tf2_eigen_kdl
 # used to be listed here as well, which broke the build the moment it was not in install/lib.
 cp -r -P "$ROOT_DIR/Source/rclcpp/install/lib/theora.dll" "$DEST/Binaries/Windows/libtheora.dll"
-cp -r -P "$ROOT_DIR/Source/rclcpp/install/lib/boost_python311-"*".dll" "$DEST/Binaries/Windows"
+cp -r -P "$ROOT_DIR/Source/rclcpp/install/lib/boost_python$UE_PYTHON_TAG-"*".dll" "$DEST/Binaries/Windows"
 cp -r -P "$ROOT_DIR/Source/rclcpp/install/bin"/* "$DEST/Binaries/Windows"
 cp -r -P "$ROOT_DIR/Source/rclcpp/install/Scripts"/* "$DEST/Binaries/Windows"
 
@@ -517,11 +511,11 @@ find "$ROOT_DIR/Source/rclcpp/install" -name "*.dll" -exec cp -P {} "$DEST/Binar
 find "$ROOT_DIR/Source/rclcpp/install" -name "*.lib" -exec cp -P {} "$DEST/Libraries/Windows" \;
 
 # Copy the Python deps
-mkdir -p "$DEST/Libraries/Windows/python3.11"
-cp -r -P "$ROOT_DIR/Source/rclcpp/install/lib/site-packages" "$DEST/Libraries/Windows/python3.11"
+mkdir -p "$DEST/Libraries/Windows/python$UE_PYTHON_VERSION"
+cp -r -P "$ROOT_DIR/Source/rclcpp/install/lib/site-packages" "$DEST/Libraries/Windows/python$UE_PYTHON_VERSION"
 
 # Copy the Python deps from the virtual environment
-cp -r -P "$BUILD_DIR/venv/Lib/site-packages" "$DEST/Libraries/Windows/python3.11"
+cp -r -P "$BUILD_DIR/venv/Lib/site-packages" "$DEST/Libraries/Windows/python$UE_PYTHON_VERSION"
 
 # Copy the "share" folder
 cp -r -P "$ROOT_DIR/Source/rclcpp/install/share" "$DEST/Binaries/Windows"

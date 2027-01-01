@@ -70,10 +70,8 @@ if [ -z ${UNREAL_ENGINE_PATH+x} ]; then
   exit 1
 fi
 
-if [ ! -d "$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/lib/python3.11" ]; then
-  echo "Unreal's python3 is missing or unexpected version (expected 3.11)";
-  exit 1
-fi
+source "$SCRIPT_DIR/engine_python.sh"
+engine_python Mac || exit 1
 
 UE_THIRD_PARTY_PATH="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty"
 if [ ! -d "${UE_THIRD_PARTY_PATH}" ]; then
@@ -209,11 +207,11 @@ cmake \
  -DBUILD_opencv_apps=OFF \
  -DINSTALL_PYTHON_EXAMPLES=OFF \
  -DINSTALL_C_EXAMPLES=OFF \
- -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/bin/python3" \
+ -DPYTHON_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/bin/python3" \
  -DBUILD_opencv_python2=OFF \
- -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/bin/python3" \
- -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include" \
- -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac" \
+ -DPYTHON3_EXECUTABLE="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/bin/python3" \
+ -DPYTHON3_INCLUDE_DIR="$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include" \
+ -DPYTHON3_PACKAGES_PATH="$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN" \
  -DCMAKE_OSX_DEPLOYMENT_TARGET="10.15" \
  "$ROOT_DIR/Source/rclcpp/opencv"
 cmake --build . -t install -j "$NUM_JOBS"
@@ -224,7 +222,7 @@ fi
 if [ ! -f "$ROOT_DIR/Builds/rclcpp/venv/bin/activate" ]; then
   echo -e "Creating Python virtual environment for colcon build.\n"
   cd "$UNREAL_ENGINE_PATH"
-  ./Engine/Binaries/ThirdParty/Python3/Mac/bin/python3 -m venv "$ROOT_DIR/Builds/rclcpp/venv"
+  "./$UE_PYTHON_BIN/bin/python3" -m venv "$ROOT_DIR/Builds/rclcpp/venv"
 fi
 source "$ROOT_DIR/Builds/rclcpp/venv/bin/activate"
 # Run every time, not just on create: these are cheap no-ops once satisfied, and the venv
@@ -233,17 +231,13 @@ source "$ROOT_DIR/Builds/rclcpp/venv/bin/activate"
 pip install colcon-common-extensions
 pip install empy==3.3.4
 pip install lark==1.1.1
-# numpy 2.x is an ABI break for rosidl_generator_py's extension modules and for
-# cv_bridge, both of which are compiled against whatever numpy is present here.
-pip install "numpy<2"
+# rosidl_generator_py's extension modules and cv_bridge are compiled against whatever numpy is present
+# here, and numpy 2.x is an ABI break from 1.x. Python 3.13 has no numpy 1.x wheels.
+pip install "numpy<2; python_version < '3.13'" "numpy>=2.1,<3; python_version >= '3.13'"
 # New in Jazzy: ament_cmake_vendor_package's ament_vendor() shells out to "vcs" to fetch the
 # sources it vendors (foonathan_memory, yaml-cpp, pybind11, orocos_kdl, mimick, ...). Humble used
 # ExternalProject's own GIT_REPOSITORY and needed no such tool.
 pip install vcstool
-# 'pip install netifaces' builds from source, but Unreal's python config has a bunch of hard-coded
-# paths to some engineer's machine, which makes that difficult. So we use this pre-compiled one for
-# Python3.11 instead.
-pip install "$ROOT_DIR/Source/rclcpp/netifaces/netifaces-0.11.0-cp311-cp311-macosx_10_9_universal2.whl"
 
 echo "Building rclcpp..."
 mkdir -p "$ROOT_DIR/Builds/rclcpp/Mac"
@@ -256,7 +250,7 @@ mkdir -p "$ROOT_DIR/Outputs/rclcpp/Includes"
 # CMake ships three separate Python find modules with three separate variable namespaces:
 # FindPython3 (Python3_*), the deprecated FindPythonLibs/FindPythonInterp (PYTHON_*), and
 # FindPython (Python_*). Which one a package uses is its own choice, so pin all three to the venv
-# (which is Unreal's Python 3.11). *_FIND_FRAMEWORK=NEVER matters on Mac: FindPython searches
+# (which is Unreal's Python). *_FIND_FRAMEWORK=NEVER matters on Mac: FindPython searches
 # framework installs before anything else by default, so tf2_py -- which calls
 # find_package(Python3 COMPONENTS Development) without going through PythonExtra first -- picked up
 # Homebrew's /opt/homebrew/Frameworks/Python.framework 3.13 and then failed to find its headers.
@@ -316,26 +310,26 @@ colcon build --packages-skip-by-dep python_qt_binding \
  " -DCMAKE_POLICY_DEFAULT_CMP0148=OLD" \
  " -DCMAKE_POLICY_DEFAULT_CMP0074=OLD" \
  " -DCMAKE_POLICY_DEFAULT_CMP0144=NEW" \
- " -DCMAKE_INSTALL_RPATH='@loader_path;@executable_path/../UE/Engine/Binaries/ThirdParty/Python3/Mac'" \
+ " -DCMAKE_INSTALL_RPATH='@loader_path;@executable_path/../UE/$UE_PYTHON_BIN'" \
  " -DCMAKE_OSX_ARCHITECTURES=arm64" \
  " -DTRACETOOLS_DISABLED=ON" \
  " -DBoost_NO_BOOST_CMAKE=ON" \
  " -DFORCE_BUILD_VENDOR_PKG=ON" \
  " -DPython3_EXECUTABLE='$ROOT_DIR/Builds/rclcpp/venv/bin/python3'" \
- " -DPython3_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/libpython3.11.dylib'" \
- " -DPython3_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include'" \
+ " -DPython3_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/libpython$UE_PYTHON_VERSION.dylib'" \
+ " -DPython3_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " -DPython3_FIND_FRAMEWORK=NEVER" \
  " -DPython_EXECUTABLE='$ROOT_DIR/Builds/rclcpp/venv/bin/python3'" \
- " -DPython_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/libpython3.11.dylib'" \
- " -DPython_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include'" \
+ " -DPython_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/libpython$UE_PYTHON_VERSION.dylib'" \
+ " -DPython_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
  " -DPython_FIND_FRAMEWORK=NEVER" \
  " -DPYTHON_EXECUTABLE='$ROOT_DIR/Builds/rclcpp/venv/bin/python3'" \
- " -DPythonExtra_INCLUDE_DIRS='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include'" \
- " -DPythonExtra_LIBRARIES='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/libpython3.11.dylib'" \
- " -DPYTHON_LIBRARY='$UNREAL_ENGINE_PATH/Engine/Binaries/ThirdParty/Python3/Mac/libpython3.11.dylib'" \
- " -DPYTHON_INCLUDE_DIR='$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include'" \
- " -DCMAKE_CXX_FLAGS=-isystem '$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include' -mmacosx-version-min=10.15 -Wno-unused-command-line-argument -Wno-error=unused-command-line-argument" \
- " -DCMAKE_C_FLAGS=-isystem '$UNREAL_ENGINE_PATH/Engine/Source/ThirdParty/Python3/Mac/include' -mmacosx-version-min=10.15 -Wno-unused-command-line-argument -Wno-error=unused-command-line-argument" \
+ " -DPythonExtra_INCLUDE_DIRS='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
+ " -DPythonExtra_LIBRARIES='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/libpython$UE_PYTHON_VERSION.dylib'" \
+ " -DPYTHON_LIBRARY='$UNREAL_ENGINE_PATH/$UE_PYTHON_BIN/libpython$UE_PYTHON_VERSION.dylib'" \
+ " -DPYTHON_INCLUDE_DIR='$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include'" \
+ " -DCMAKE_CXX_FLAGS=-isystem '$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include' -mmacosx-version-min=10.15 -Wno-unused-command-line-argument -Wno-error=unused-command-line-argument" \
+ " -DCMAKE_C_FLAGS=-isystem '$UNREAL_ENGINE_PATH/$UE_PYTHON_SDK/include' -mmacosx-version-min=10.15 -Wno-unused-command-line-argument -Wno-error=unused-command-line-argument" \
  " --no-warn-unused-cli"
 
 DEST="$ROOT_DIR/Outputs/rclcpp"
