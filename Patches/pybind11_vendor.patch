@@ -1,13 +1,29 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 69666b1..e0b3823 100644
+index 69666b1..0360bc3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -9,7 +9,7 @@ find_package(pybind11 QUIET)
+@@ -6,10 +6,23 @@ find_package(ament_cmake_vendor_package REQUIRED)
+ 
+ find_package(pybind11 QUIET)
+ 
++# pybind11 2.13 finds Python with CMake's FindPython, and ament_vendor() does not forward our Python
++# settings to the nested build. Left alone it looks for the headers and import library next to the
++# interpreter, where Unreal on Windows has neither (they are under Engine/Source), and fails.
++# TO_CMAKE_PATH because ament_vendor() re-parses these arguments and chokes on backslashes.
++set(_pybind11_extra_cmake_args)
++foreach(_var Python_EXECUTABLE Python_INCLUDE_DIR Python_LIBRARY)
++  if(DEFINED ${_var})
++    file(TO_CMAKE_PATH "${${_var}}" _value)
++    list(APPEND _pybind11_extra_cmake_args "-D${_var}=${_value}")
++  endif()
++endforeach()
++
  ament_vendor(pybind11_vendor
    SATISFIED ${pybind11_FOUND}
    VCS_URL https://github.com/pybind/pybind11.git
 -  VCS_VERSION v2.11.1
 +  VCS_VERSION v2.13.6
++  CMAKE_ARGS ${_pybind11_extra_cmake_args}
    PATCHES patches
    GLOBAL_HOOK
  )
